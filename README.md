@@ -23,7 +23,13 @@ within the next 30 days. Entry for the [make.fun bounty](https://make.fun/bounty
   is projected by compounding that rate and compared with the visits
   still needed to reach 100,000.
 - **Staying power.** Favorites share and average session length add a
-  quality bonus.
+  quality bonus. Games whose staying-power signals are near zero
+  (favorites share under 2% or sessions under 5 minutes) take an extra
+  penalty — in the practice snapshots they almost never sustain growth
+  to 100,000 visits, however fast their last week looks.
+- **Growth is clipped at 0.12/day.** Compounding a faster rate for 30
+  days overstates what a small game can sustain, and the lower clip
+  separates steady growers from one-week wonders.
 - **Fading spikes are penalised.** When the last day is far below the
   recent peak, the game is likely a one-day spike already decaying.
 - **New launches.** Games with at most 2 nonzero recent days, released
@@ -52,21 +58,21 @@ Checked locally with the kit checker on all 13 public examples
 | --- | --- | --- |
 | ex1 | 1.0000 | pass |
 | p01 | 0.4693 | pass |
-| p02 | 0.7654 | pass |
-| p03 | 0.5307 | pass |
-| p04 | 0.4329 | pass |
-| p05 | 0.4329 | pass |
-| p06 | 0.5546 | pass |
-| p07 | 0.6500 | pass |
-| p08 | 0.8007 | pass |
-| p09 | 0.4362 | pass |
+| p02 | 0.7039 | pass |
+| p03 | 0.7654 | pass |
+| p04 | 0.4935 | pass |
+| p05 | 0.4197 | pass |
+| p06 | 0.4961 | pass |
+| p07 | 0.6442 | pass |
+| p08 | 0.8318 | pass |
+| p09 | 0.5847 | pass |
 | p10 | 1.0000 | pass |
 | p11 | 1.0000 | pass |
 | p12 | 1.0000 | pass |
 
 **13/13 pass at bar 0.4** (all 12 breakout weeks also clear bar 0.2;
-6 of 12 clear bar 0.6). Runtime is ~50–90 ms per case, far under the
-2 s cap.
+8 of 12 clear bar 0.6). Mean practice score 0.7237. Runtime is ~45–60 ms
+per case, far under the 2 s cap.
 
 ## License
 

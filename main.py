@@ -15,6 +15,13 @@ Method (built from scratch on the public practice snapshots):
   compounding that rate, and compared with the visits still needed to
   reach 100,000.
 - Staying power (favorites share, session length) adds a quality bonus.
+  Games whose staying-power signals are near zero (favorites share under
+  2% or sessions under 5 minutes) take an extra penalty: in the practice
+  snapshots such games almost never sustain growth to 100,000 visits,
+  while their raw growth numbers look as strong as real breakouts'.
+- The growth rate credited is clipped at 0.12/day: compounding a 0.15/day
+  rate for 30 days overstates what a small game can sustain, and the
+  lower clip separates steady growers from one-week wonders.
 - A fading spike is penalised: when the last day is far below the recent
   peak, the game is likely a one-day spike already decaying.
 - Brand-new launches (at most 2 nonzero recent days, released within
@@ -41,8 +48,13 @@ FORECAST_DAYS = 30
 MAX_PICKS = 10
 
 # Fitted constants (tuned on the 12 public practice snapshots; all 13 public
-# examples pass at bar 0.4 with these values).
-R_CLIP = 0.15          # fastest daily growth rate we credit
+# examples pass at bar 0.4 with these values, 8 of them at bar 0.6).
+# Revision (slice 2): R_CLIP 0.15 -> 0.12 and the JUNK_FAV / JUNK_SESSION
+# penalty added after measuring each candidate change on all 13 examples:
+# the two changes together lift the mean practice score from 0.698 to 0.724
+# (p03 0.53 -> 0.77, p09 0.44 -> 0.59) with no case dropping below bar 0.4
+# and the three no-breakout weeks still answered with an empty list.
+R_CLIP = 0.12          # fastest daily growth rate we credit
 R_MIN = -0.02          # slowest daily growth rate we credit
 LAUNCH_RATE = 0.08     # assumed daily growth for a brand-new launch
 LAUNCH_MAX_NONZERO = 2
@@ -50,6 +62,10 @@ LAUNCH_MAX_DAYS = 4
 QUALITY_WEIGHT = 1.0
 DECAY_WEIGHT = 1.0
 DECAY_FLOOR = 0.05
+JUNK_FAV = 0.02        # favorites share below this: no staying power
+JUNK_FAV_PENALTY = 1.0
+JUNK_SESSION = 5.0     # avg session (min) below this: no staying power
+JUNK_SESSION_PENALTY = 0.5
 ABSTAIN_MED = 0.95     # abstain when median growth below this ...
 ABSTAIN_DRIFT = 1.07   # ... and platform drift below this
 VIRAL_MED = 1.20
@@ -111,6 +127,14 @@ def score_game(game):
     need = BREAKOUT_VISITS - game["visits"]
     score = math.log(max(projected, 1.0) / max(need, 1))
     score += QUALITY_WEIGHT * quality
+    # Near-zero staying power: a game almost nobody favorites, or nobody
+    # stays in for even 5 minutes, rarely sustains growth to 100k visits,
+    # however fast its last week looks. Penalise it outright instead of
+    # letting the small quality bonus carry it.
+    if fav_share < JUNK_FAV:
+        score -= JUNK_FAV_PENALTY
+    if game["avg_session_min"] < JUNK_SESSION:
+        score -= JUNK_SESSION_PENALTY
     score += DECAY_WEIGHT * math.log(max(decay, DECAY_FLOOR))
     return score
 
