@@ -19,9 +19,12 @@ within the next 30 days. Entry for the [make.fun bounty](https://make.fun/bounty
   visits are modelled as exponential growth. The growth rate is a
   Theil–Sen slope of log daily visits over the last 7 days (and over all
   14 days, taking the faster), which is robust to a single spike day.
-  The level is the median of the nonzero recent days. The 30-day future
-  is projected by compounding that rate and compared with the visits
-  still needed to reach 100,000.
+  The level is the log-linear (Theil–Sen) fitted value at the most recent
+  day, capped at twice the median of the nonzero recent days — the median
+  understates a fast grower's current level, while the cap stops a
+  one-day spike from inflating the level past anything the game saw.
+  The 30-day future is projected by compounding that rate and compared
+  with the visits still needed to reach 100,000.
 - **Staying power.** Favorites share and average session length add a
   quality bonus. Games whose staying-power signals are near zero
   (favorites share under 2% or sessions under 5 minutes) take an extra
@@ -34,7 +37,9 @@ within the next 30 days. Entry for the [make.fun bounty](https://make.fun/bounty
   recent peak, the game is likely a one-day spike already decaying.
 - **New launches.** Games with at most 2 nonzero recent days, released
   within 4 days, get an assumed launch growth rate, since they have no
-  history to fit.
+  history to fit — but take a 0.3 launch discount, because with one or
+  two days of history they are a lottery and otherwise rank above proven
+  growers that break out more often.
 - **Week-kind estimate.** The platform-wide median growth of eligible
   games and the total drift estimate the week kind. When both look like
   a week where nothing breaks out, the answer is an empty list (an empty
@@ -58,20 +63,22 @@ Checked locally with the kit checker on all 13 public examples
 | --- | --- | --- |
 | ex1 | 1.0000 | pass |
 | p01 | 0.4693 | pass |
-| p02 | 0.7039 | pass |
+| p02 | 0.7654 | pass |
 | p03 | 0.7654 | pass |
-| p04 | 0.4935 | pass |
-| p05 | 0.4197 | pass |
-| p06 | 0.4961 | pass |
-| p07 | 0.6442 | pass |
-| p08 | 0.8318 | pass |
-| p09 | 0.5847 | pass |
+| p04 | 0.6013 | pass |
+| p05 | 0.4935 | pass |
+| p06 | 0.6166 | pass |
+| p07 | 0.6500 | pass |
+| p08 | 0.9306 | pass |
+| p09 | 0.5220 | pass |
 | p10 | 1.0000 | pass |
 | p11 | 1.0000 | pass |
 | p12 | 1.0000 | pass |
 
 **13/13 pass at bar 0.4** (all 12 breakout weeks also clear bar 0.2;
-8 of 12 clear bar 0.6). Mean practice score 0.7237. Runtime is ~45–60 ms
+10 of 12 clear bar 0.6). Mean practice score 0.7549 (up from 0.7237
+after the slice-3 revision: fitted end-level capped at 2× the recent
+median, plus a 0.3 launch discount). Runtime is ~44–63 ms
 per case, far under the 2 s cap.
 
 ## License

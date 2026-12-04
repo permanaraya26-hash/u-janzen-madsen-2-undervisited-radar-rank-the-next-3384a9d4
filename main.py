@@ -22,6 +22,16 @@ Method (built from scratch on the public practice snapshots):
 - The growth rate credited is clipped at 0.12/day: compounding a 0.15/day
   rate for 30 days overstates what a small game can sustain, and the
   lower clip separates steady growers from one-week wonders.
+- The level a game projects from is the log-linear (Theil-Sen) fitted
+  value at its most recent day, capped at twice the median of its recent
+  days: the median understates a fast grower's current level (its last
+  days sit far above its week median), while the cap stops a one-day
+  spike from inflating the level past anything the game actually saw.
+- Brand-new launches (at most 2 nonzero recent days, released within
+  4 days) get a launch growth rate, since they have no history to fit,
+  but take a launch discount: with one or two days of history they are
+  a lottery, and their assumed rate otherwise ranks them above proven
+  growers that break out more often.
 - A fading spike is penalised: when the last day is far below the recent
   peak, the game is likely a one-day spike already decaying.
 - Brand-new launches (at most 2 nonzero recent days, released within
@@ -48,17 +58,27 @@ FORECAST_DAYS = 30
 MAX_PICKS = 10
 
 # Fitted constants (tuned on the 12 public practice snapshots; all 13 public
-# examples pass at bar 0.4 with these values, 8 of them at bar 0.6).
+# examples pass at bar 0.4 with these values, 10 of them at bar 0.6).
 # Revision (slice 2): R_CLIP 0.15 -> 0.12 and the JUNK_FAV / JUNK_SESSION
 # penalty added after measuring each candidate change on all 13 examples:
 # the two changes together lift the mean practice score from 0.698 to 0.724
 # (p03 0.53 -> 0.77, p09 0.44 -> 0.59) with no case dropping below bar 0.4
 # and the three no-breakout weeks still answered with an empty list.
+# Revision (slice 3): fitted end-level (capped at 2x the recent median) plus
+# a 0.3 launch discount, each measured on all 13 examples and adopted only
+# because the pair lifts the mean from 0.724 to 0.755 and the bar-0.6 pass
+# count from 8/13 to 10/13 (p04 0.49 -> 0.60, p06 0.50 -> 0.62, p08
+# 0.83 -> 0.93), with no case below bar 0.4. Rejected in the same round:
+# saturating 30-day projections (caps 4x-12x), acceleration terms, R_CLIP
+# 0.10-0.14, junk-penalty magnitude moves (no ranking change), decay-weight
+# moves, LAUNCH_RATE 0.06/0.10, and score floors (0.5 drops the example).
 R_CLIP = 0.12          # fastest daily growth rate we credit
 R_MIN = -0.02          # slowest daily growth rate we credit
 LAUNCH_RATE = 0.08     # assumed daily growth for a brand-new launch
 LAUNCH_MAX_NONZERO = 2
 LAUNCH_MAX_DAYS = 4
+LAUNCH_DISCOUNT = 0.3  # brand-new launches are a lottery; rank below proven growers
+FITTED_LEVEL_CAP = 2.0 # fitted end-level never exceeds this multiple of the recent median
 QUALITY_WEIGHT = 1.0
 DECAY_WEIGHT = 1.0
 DECAY_FLOOR = 0.05
@@ -87,6 +107,26 @@ def theil_sen(points):
     return slopes[len(slopes) // 2]
 
 
+def fitted_level(daily, window=7):
+    """Log-linear (Theil-Sen) fitted daily level at the most recent day.
+
+    The median of the recent days understates a fast grower's current
+    level (its last days are far above its week median) and overstates a
+    fader's. The fitted value at the last day tracks the trend while the
+    median intercept keeps one spike day from dominating it.
+    """
+    n = len(daily)
+    w = min(window, n)
+    recent = daily[n - w:]
+    pts = [(i, math.log(y)) for i, y in enumerate(recent) if y > 0]
+    if len(pts) < 3:
+        nz = [y for y in recent if y > 0]
+        return statistics.median(nz) if nz else 0.0
+    slope = theil_sen(pts)
+    intercept = statistics.median([y - slope * t for t, y in pts])
+    return math.exp(intercept + slope * (len(recent) - 1))
+
+
 def growth_rate(daily, window=7):
     """Robust daily exponential growth rate from the recent window."""
     n = len(daily)
@@ -108,9 +148,16 @@ def score_game(game):
     w = min(7, n)
     recent = daily[n - w:]
     nonzero = [y for y in recent if y > 0]
-    level = statistics.median(nonzero) if nonzero else 0.0
+    level = fitted_level(daily) if len(nonzero) >= 3 else (statistics.median(nonzero) if nonzero else 0.0)
+    if len(nonzero) >= 3:
+        # Never credit a level past what the game actually saw: a spike
+        # on the last days can push the fitted value far above every
+        # observed day (e.g. a 238 -> 7952 -> 4840 -> 3533 fade), and
+        # that overshoot promotes fading spikes over steady growers.
+        level = min(level, FITTED_LEVEL_CAP * statistics.median(nonzero))
     rate = growth_rate(daily)
-    if len(nonzero) <= LAUNCH_MAX_NONZERO and game["days_since_release"] <= LAUNCH_MAX_DAYS:
+    is_launch = len(nonzero) <= LAUNCH_MAX_NONZERO and game["days_since_release"] <= LAUNCH_MAX_DAYS
+    if is_launch:
         rate = max(rate, LAUNCH_RATE)
     peak = max(recent) if recent else 0
     decay = (daily[-1] / peak) if peak > 0 else 0.0
@@ -127,6 +174,8 @@ def score_game(game):
     need = BREAKOUT_VISITS - game["visits"]
     score = math.log(max(projected, 1.0) / max(need, 1))
     score += QUALITY_WEIGHT * quality
+    if is_launch:
+        score -= LAUNCH_DISCOUNT
     # Near-zero staying power: a game almost nobody favorites, or nobody
     # stays in for even 5 minutes, rarely sustains growth to 100k visits,
     # however fast its last week looks. Penalise it outright instead of
